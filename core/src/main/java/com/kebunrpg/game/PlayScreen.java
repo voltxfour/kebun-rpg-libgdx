@@ -19,15 +19,11 @@ public class PlayScreen extends ScreenAdapter {
     private final OrthographicCamera camera;
     private final Viewport viewport;
 
-    private Texture playerTex;
-    private Texture slimeTex;
-    private Texture soilTex;
-    private Texture seedTex;
-    private Texture cropReadyTex;
-    private Texture uiBtnTex;
+    private Texture mapTex, playerTex, slimeTex, soilTex, seedTex, cropReadyTex, whiteTex;
+    private Texture heartTex, coinTex, upTex, downTex, leftTex, rightTex, actionTex;
 
-    private float playerX = 120f;
-    private float playerY = 120f;
+    private float playerX = 295f;
+    private float playerY = 126f;
     private final float playerSpeed = 75f;
     private int playerHp = 100;
     private int gold = 0;
@@ -37,13 +33,15 @@ public class PlayScreen extends ScreenAdapter {
     private static final int TILE = 16;
     private static final int COLS = 11;
     private static final int ROWS = 7;
-    private static final float FARM_ORIGIN_X = 64f;
-    private static final float FARM_ORIGIN_Y = 80f;
+    private static final float FARM_ORIGIN_X = 77f;
+    private static final float FARM_ORIGIN_Y = 73f;
+    private static final int PITCH = 19; // jarak antar petak
+    private static final int CHAR = 20;  // ukuran karakter di layar
     private final int[][] plotState = new int[COLS][ROWS];
     private final float[][] growTimer = new float[COLS][ROWS];
 
-    private float slimeX = 360f;
-    private float slimeY = 140f;
+    private float slimeX = 384f;
+    private float slimeY = 126f;
     private int slimeHp = 30;
     private boolean slimeAlive = true;
     private float slimeRespawnTimer = 0f;
@@ -61,12 +59,20 @@ public class PlayScreen extends ScreenAdapter {
         camera = new OrthographicCamera();
         viewport = new FitViewport(GameMain.VIRTUAL_WIDTH, GameMain.VIRTUAL_HEIGHT, camera);
 
+        mapTex = loadPixelOrFallback("sprites/map.png", new Color(0.22f, 0.48f, 0.25f, 1f));
         playerTex = loadPixelOrFallback("sprites/player.png", Color.ROYAL);
         slimeTex = loadPixelOrFallback("sprites/slime.png", Color.LIME);
-        soilTex = makeSolidPixel(new Color(0.45f, 0.28f, 0.15f, 1f));
-        seedTex = makeSolidPixel(new Color(0.65f, 0.85f, 0.25f, 1f));
+        soilTex = loadPixelOrFallback("sprites/soil.png", new Color(0.45f, 0.28f, 0.15f, 1f));
+        seedTex = loadPixelOrFallback("sprites/seed.png", new Color(0.65f, 0.85f, 0.25f, 1f));
         cropReadyTex = loadPixelOrFallback("sprites/crops.png", Color.ORANGE);
-        uiBtnTex = makeSolidPixel(new Color(1f, 1f, 1f, 0.35f));
+        heartTex = loadPixelOrFallback("sprites/heart.png", Color.RED);
+        coinTex = loadPixelOrFallback("sprites/coin.png", Color.GOLD);
+        upTex = loadPixelOrFallback("sprites/btn_up.png", Color.LIGHT_GRAY);
+        downTex = loadPixelOrFallback("sprites/btn_down.png", Color.LIGHT_GRAY);
+        leftTex = loadPixelOrFallback("sprites/btn_left.png", Color.LIGHT_GRAY);
+        rightTex = loadPixelOrFallback("sprites/btn_right.png", Color.LIGHT_GRAY);
+        actionTex = loadPixelOrFallback("sprites/btn_action.png", Color.LIGHT_GRAY);
+        whiteTex = makeSolidPixel(Color.WHITE);
     }
 
     private Texture loadPixelOrFallback(String internalPath, Color fallbackColor) {
@@ -100,42 +106,49 @@ public class PlayScreen extends ScreenAdapter {
 
         game.batch.begin();
 
+        game.batch.draw(mapTex, 0, 0, GameMain.VIRTUAL_WIDTH, GameMain.VIRTUAL_HEIGHT);
+
         for (int c = 0; c < COLS; c++) {
             for (int r = 0; r < ROWS; r++) {
-                float x = FARM_ORIGIN_X + c * TILE;
-                float y = FARM_ORIGIN_Y + r * TILE;
-                game.batch.draw(soilTex, x, y, TILE - 1, TILE - 1);
+                float x = FARM_ORIGIN_X + c * PITCH;
+                float y = FARM_ORIGIN_Y + r * PITCH;
+                game.batch.draw(soilTex, x, y, PITCH - 1, PITCH - 1);
                 if (plotState[c][r] == 1) {
-                    game.batch.draw(seedTex, x + 4, y + 4, 8, 8);
+                    game.batch.draw(seedTex, x + 1, y + 2, 16, 16);
                 } else if (plotState[c][r] == 2) {
-                    game.batch.draw(cropReadyTex, x + 2, y + 2, 12, 12);
+                    game.batch.draw(cropReadyTex, x, y + 3, 18, 18);
                 }
             }
         }
 
         if (slimeAlive) {
-            game.batch.draw(slimeTex, slimeX, slimeY, TILE, TILE);
+            game.batch.draw(slimeTex, slimeX, slimeY, CHAR, CHAR);
         }
+        game.batch.draw(playerTex, playerX, playerY, CHAR, CHAR);
 
-        game.batch.draw(playerTex, playerX, playerY, TILE, TILE);
+        drawBar(heartTex, GameMain.VIRTUAL_HEIGHT - 20, playerHp / 100f, 0.88f, 0.24f, 0.22f);
+        drawBar(coinTex, GameMain.VIRTUAL_HEIGHT - 36, Math.min(1f, gold / 30f), 0.98f, 0.78f, 0.22f);
 
-        game.batch.setColor(Color.RED);
-        game.batch.draw(uiBtnTex, 10, GameMain.VIRTUAL_HEIGHT - 16, Math.max(0, playerHp), 8);
-        game.batch.setColor(Color.GOLD);
-        game.batch.draw(uiBtnTex, 10, GameMain.VIRTUAL_HEIGHT - 28, Math.min(120, gold * 4), 6);
-        game.batch.setColor(Color.WHITE);
-
-        drawRect(btnUp);
-        drawRect(btnDown);
-        drawRect(btnLeft);
-        drawRect(btnRight);
-        drawRect(btnAction);
+        draw(upTex, btnUp);
+        draw(downTex, btnDown);
+        draw(leftTex, btnLeft);
+        draw(rightTex, btnRight);
+        game.batch.draw(actionTex, btnAction.x + 6, btnAction.y, 42, 42);
 
         game.batch.end();
     }
 
-    private void drawRect(Rectangle r) {
-        game.batch.draw(uiBtnTex, r.x, r.y, r.width, r.height);
+    private void draw(Texture t, Rectangle r) {
+        game.batch.draw(t, r.x, r.y, r.width, r.height);
+    }
+
+    private void drawBar(Texture icon, float y, float fill, float red, float green, float blue) {
+        game.batch.draw(icon, 8, y, 14, 14);
+        game.batch.setColor(0.18f, 0.14f, 0.14f, 1f);
+        game.batch.draw(whiteTex, 24, y + 2, 72, 10);
+        game.batch.setColor(red, green, blue, 1f);
+        game.batch.draw(whiteTex, 26, y + 4, 68 * fill, 6);
+        game.batch.setColor(Color.WHITE);
     }
 
     private void update(float delta) {
@@ -169,11 +182,11 @@ public class PlayScreen extends ScreenAdapter {
             }
         }
 
-        playerX = MathUtils.clamp(playerX, 0, GameMain.VIRTUAL_WIDTH - TILE);
-        playerY = MathUtils.clamp(playerY, 0, GameMain.VIRTUAL_HEIGHT - TILE);
+        playerX = MathUtils.clamp(playerX, 0, GameMain.VIRTUAL_WIDTH - CHAR);
+        playerY = MathUtils.clamp(playerY, 0, GameMain.VIRTUAL_HEIGHT - CHAR);
 
         if (slimeAlive) {
-            if (playerX > 250f) {
+            if (playerX > 320f) {
                 float dx = playerX - slimeX;
                 float dy = playerY - slimeY;
                 float dist = (float) Math.sqrt(dx * dx + dy * dy);
@@ -185,7 +198,7 @@ public class PlayScreen extends ScreenAdapter {
                     if (hurtCooldown <= 0f) {
                         playerHp = Math.max(0, playerHp - 10);
                         hurtCooldown = 0.8f;
-                        if (playerHp == 0) { playerHp = 100; playerX = 120f; playerY = 120f; }
+                        if (playerHp == 0) { playerHp = 100; playerX = 295f; playerY = 126f; }
                     }
                 }
             }
@@ -194,8 +207,8 @@ public class PlayScreen extends ScreenAdapter {
             if (slimeRespawnTimer >= 5f) {
                 slimeAlive = true;
                 slimeHp = 30;
-                slimeX = 360f;
-                slimeY = 140f;
+                slimeX = 384f;
+                slimeY = 126f;
                 slimeRespawnTimer = 0f;
             }
         }
@@ -214,8 +227,8 @@ public class PlayScreen extends ScreenAdapter {
             }
         }
 
-        int col = (int) ((playerX + TILE / 2f - FARM_ORIGIN_X) / TILE);
-        int row = (int) ((playerY + TILE / 2f - FARM_ORIGIN_Y) / TILE);
+        int col = (int) (MathUtils.floor((playerX + CHAR / 2f - FARM_ORIGIN_X) / PITCH));
+        int row = (int) (MathUtils.floor((playerY + CHAR / 4f - FARM_ORIGIN_Y) / PITCH));
         if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
             if (plotState[col][row] == 0) {
                 plotState[col][row] = 1;
@@ -235,11 +248,9 @@ public class PlayScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
-        playerTex.dispose();
-        slimeTex.dispose();
-        soilTex.dispose();
-        seedTex.dispose();
-        cropReadyTex.dispose();
-        uiBtnTex.dispose();
+        for (Texture t : new Texture[] {mapTex, playerTex, slimeTex, soilTex, seedTex, cropReadyTex,
+                whiteTex, heartTex, coinTex, upTex, downTex, leftTex, rightTex, actionTex}) {
+            t.dispose();
+        }
     }
 }
