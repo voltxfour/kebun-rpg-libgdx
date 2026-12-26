@@ -27,6 +27,19 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // Kunci tetap dari GitHub Secrets, supaya APK baru bisa menimpa yang lama
+    signingConfigs {
+        debug {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
