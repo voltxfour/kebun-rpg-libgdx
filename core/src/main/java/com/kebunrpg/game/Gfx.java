@@ -11,4 +11,7 @@ public interface Gfx {
     void music(String name);
     String load();
     void save(String data);
+    /** Lokasi file cadangan di penyimpanan HP, atau null kalau belum diizinkan. */
+    String backupPath();
+    void askStorage();
 }

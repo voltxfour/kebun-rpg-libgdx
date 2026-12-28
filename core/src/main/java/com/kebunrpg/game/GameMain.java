@@ -2,6 +2,7 @@ package com.kebunrpg.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.files.FileHandle;
@@ -34,8 +35,15 @@ public class GameMain extends ApplicationAdapter implements Gfx {
     private String musicName = "";
     private Game game;
 
+    private final Storage storage;
+    private boolean backupKept;
+
+    public GameMain() { this(null); }
+    public GameMain(Storage storage) { this.storage = storage; }
+
     @Override
     public void create() {
+        Gdx.input.setCatchKey(Input.Keys.BACK, true);
         batch = new SpriteBatch();
         font = new BitmapFont();
         font.setUseIntegerPositions(false);
@@ -75,6 +83,9 @@ public class GameMain extends ApplicationAdapter implements Gfx {
             viewport.unproject(v);
             tx[i] = v.x;
             ty[i] = viewport.getWorldHeight() - v.y;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.BACK)) {
+            if (game.atTitle()) Gdx.app.exit(); else game.back();
         }
         game.update(Gdx.graphics.getDeltaTime(), down, tx, ty, viewport.getWorldWidth(), viewport.getWorldHeight());
 
@@ -151,10 +162,20 @@ public class GameMain extends ApplicationAdapter implements Gfx {
         }
     }
 
+    private java.io.File backupFile() {
+        return storage != null && storage.allowed() ? new java.io.File(storage.folder(), "save.txt") : null;
+    }
+
     @Override
     public String load() {
         FileHandle f = Gdx.files.local("save.txt");
-        return f.exists() ? f.readString("UTF-8") : null;
+        if (f.exists()) return f.readString("UTF-8");
+        java.io.File b = backupFile(); // misalnya setelah game dipasang ulang
+        try {
+            return b != null && b.isFile() ? Gdx.files.absolute(b.getAbsolutePath()).readString("UTF-8") : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @Override
@@ -162,7 +183,28 @@ public class GameMain extends ApplicationAdapter implements Gfx {
         FileHandle tmp = Gdx.files.local("save.tmp");
         tmp.writeString(data, false, "UTF-8");
         tmp.moveTo(Gdx.files.local("save.txt"));
+        java.io.File b = backupFile();
+        if (b == null) return;
+        try {
+            b.getParentFile().mkdirs();
+            FileHandle out = Gdx.files.absolute(b.getAbsolutePath());
+            // simpan satu salinan cadangan lama sebelum ditimpa pertama kali
+            if (!backupKept && out.exists()) out.copyTo(out.sibling("save_lama.txt"));
+            backupKept = true;
+            out.writeString(data, false, "UTF-8");
+        } catch (RuntimeException e) {
+            Gdx.app.error("Kebun", "Gagal menulis cadangan", e);
+        }
     }
+
+    @Override
+    public String backupPath() {
+        java.io.File b = backupFile();
+        return b == null ? null : b.getAbsolutePath();
+    }
+
+    @Override
+    public void askStorage() { if (storage != null) storage.ask(); }
 
     @Override
     public void resize(int width, int height) { viewport.update(width, height, true); }
