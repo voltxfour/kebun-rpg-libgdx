@@ -99,6 +99,46 @@ final class World {
         fill(0, 0, 1, rows, WALL); fill(cols - 1, 0, 1, rows, WALL); fill(0, rows - 1, cols, 1, WALL);
     }
 
+    private void prop(String sprite, float col, float row, int w, int h) {
+        Thing t = new Thing("deco", sprite, col * T, row * T, w, h);
+        t.solid = false;
+        things.add(t);
+    }
+
+    /** Pohon latar di tepi peta supaya hutannya lebat (tidak menambah tabrakan). */
+    private void thicken(int gapTopFrom, int gapTopTo, int gapBottomFrom, int gapBottomTo, int gapLeftY, int gapRightY) {
+        for (int c = 1; c < cols - 1; c += 2) {
+            if (c + 1 < gapTopFrom || c - 1 > gapTopTo) backTree(c, 0);
+            if (c + 1 < gapBottomFrom || c - 1 > gapBottomTo) backTree(c, rows);
+        }
+        for (int r = 4; r < rows - 1; r += 2) {
+            if (gapLeftY < 0 || r < gapLeftY - 1 || r > gapLeftY + 4) { backTree(-1, r); backTree(1, r - 1); }
+            if (gapRightY < 0 || r < gapRightY - 1 || r > gapRightY + 4) { backTree(cols, r); backTree(cols - 2, r - 1); }
+        }
+    }
+
+    private void backTree(int col, int row) {
+        Thing t = new Thing("tree", (col * 3 + row) % 7 == 0 ? "tree_oak" : "tree_pine", col * T - 8, row * T - 32, 32, 48);
+        t.solid = false;
+        things.add(t);
+    }
+
+    /** Semak, batu, dan kerikil di rumput. */
+    private void scenery(Random rnd, int count) {
+        for (int i = 0; i < count; i++) {
+            int c = 2 + rnd.nextInt(cols - 4), r = 3 + rnd.nextInt(rows - 5);
+            if (at(c, r) != GRASS || at(c - 1, r) != GRASS || at(c + 1, r) != GRASS || occupied(c, r)) continue;
+            int kind = rnd.nextInt(6);
+            prop(kind < 3 ? "bush" : kind < 5 ? "pebbles" : "rock_deco", c, r, 16, 16);
+        }
+    }
+
+    private void blocker(float x, float y, float w, float h) {
+        Thing t = new Thing("deco", "blank", x, y, (int) w, (int) h);
+        t.box(0, 0, w, h);
+        things.add(t);
+    }
+
     void addBarn() {
         add("barndoor", "lumbung", 29, 3, 96, 88).box(4, 40, 88, 46);
     }
@@ -132,6 +172,14 @@ final class World {
                 w.fill(16, 6, 3, 14, PATH);
                 w.fill(26, 16, 8, 5, WATER);
                 w.border(-9, -9, -9, -9, 12, -1);
+                w.thicken(-9, -9, -9, -9, 12, -1);
+                w.prop("crate", 18.2f, 9.2f, 16, 16);
+                w.prop("barrel", 23.1f, 9.1f, 16, 16);
+                w.prop("crate", 23.6f, 9.8f, 16, 16);
+                w.prop("barrel", 9.2f, 7.4f, 16, 16);
+                w.prop("bush", 3, 8, 16, 16);
+                w.prop("bush", 10, 8, 16, 16);
+                w.prop("bush", 26.5f, 8.2f, 16, 16);
                 w.add("house", "house", 4, 4, 80, 80).box(4, 40, 72, 36);
                 w.add("house2", "barn", 27, 4, 80, 72).box(4, 34, 72, 34);
                 w.add("shop", "shop_stall", 19, 7, 64, 56).box(2, 28, 60, 24);
@@ -145,13 +193,15 @@ final class World {
                 w.add("board", "board", 25, 10, 24, 24).box(1, 12, 22, 11);
                 w.exits.add(new Exit(0, 12, 1, 3, "farm", 38 * T, 13 * T));
                 w.decorate(rnd, 60);
+                w.scenery(rnd, 40);
                 break;
             }
             case "forest": {
                 w = new World(name, "Hutan", 40, 30, GRASS);
                 w.fill(18, 0, 3, 30, PATH);
                 w.fill(4, 6, 7, 5, WATER);
-                w.border(18, 20, 18, 20, -1, -1);
+                w.border(14, 24, 18, 20, -1, -1);
+                w.thicken(14, 24, 18, 20, -1, -1);
                 for (int i = 0; i < 70; i++) {
                     int c = 3 + rnd.nextInt(34), r = 5 + rnd.nextInt(22);
                     if (w.at(c, r) == GRASS && Math.abs(c - 19) > 3 && !w.occupied(c, r)) {
@@ -159,10 +209,13 @@ final class World {
                         w.things.get(w.things.size() - 1).type = "wood_tree";
                     }
                 }
-                w.add("cavedoor", "cave_entrance", 18, 0, 64, 48).box(0, 0, 8, 30).solid = false;
+                w.prop("cliff", 15.5f, 0, 128, 56);
+                w.blocker(248, 0, 38, 44);
+                w.blocker(338, 0, 38, 44);
                 w.exits.add(new Exit(18, 29, 3, 1, "farm", 19 * T, 2 * T));
                 w.exits.add(new Exit(18, 0, 3, 2, "cave1", 12 * T, 16 * T));
                 w.decorate(rnd, 80);
+                w.scenery(rnd, 45);
                 for (int i = 0; i < 6; i++) w.spawns.add("slime_green," + (5 + rnd.nextInt(30)) + "," + (5 + rnd.nextInt(18)));
                 for (int i = 0; i < 3; i++) w.spawns.add("slime_blue," + (5 + rnd.nextInt(30)) + "," + (5 + rnd.nextInt(10)));
                 for (int i = 0; i < 2; i++) w.spawns.add("mushroom," + (23 + rnd.nextInt(12)) + "," + (6 + rnd.nextInt(14)));
@@ -227,6 +280,7 @@ final class World {
                 w.exits.add(new Exit(10, 13, 2, 1, "farm", 32 * T, 9 * T + 4));
                 for (int r = 5; r <= 9; r++) { w.tile[7][r] = FENCE; w.tile[14][r] = FENCE; }
                 w.add("trough", "trough", 9, 3, 64, 24).box(0, 6, 64, 17);
+                w.add("calendar", "calendar", 15, 1, 24, 24).box(0, 16, 24, 20).solid = false;
                 w.add("deco", "hay_bale", 2, 3, 24, 24).box(2, 10, 20, 13);
                 w.add("deco", "hay_bale", 4, 3, 24, 24).box(2, 10, 20, 13);
                 w.add("deco", "hay_bale", 18, 11, 24, 24).box(2, 10, 20, 13);
@@ -245,6 +299,13 @@ final class World {
                 for (int r = 15; r <= 23; r++) { w.tile[3][r] = FENCE; w.tile[20][r] = FENCE; }
                 w.fill(11, 15, 2, 1, GRASS);
                 w.border(18, 20, -9, -9, -1, 12);
+                w.thicken(18, 20, -9, -9, -1, 12);
+                w.prop("barrel", 12.1f, 8.6f, 16, 16);
+                w.prop("crate", 6.2f, 8.4f, 16, 16);
+                w.prop("crate", 5.4f, 9.1f, 16, 16);
+                w.prop("bush", 5, 7, 16, 16);
+                w.prop("bush", 12.4f, 7.2f, 16, 16);
+                w.prop("bush", 22, 17, 16, 16);
                 w.add("home", "house", 7, 5, 80, 80).box(4, 40, 72, 36);
                 w.add("shipping", "shipping_box", 14, 10, 24, 20).box(0, 6, 24, 13);
                 w.add("well", "well", 24, 7, 24, 32).box(2, 16, 20, 15);
@@ -252,6 +313,7 @@ final class World {
                 w.exits.add(new Exit(39, 12, 1, 3, "village", 2 * T, 13 * T));
                 w.exits.add(new Exit(18, 0, 3, 1, "forest", 19 * T, 27 * T));
                 w.decorate(rnd, 90);
+                w.scenery(rnd, 55);
                 break;
             }
         }

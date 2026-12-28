@@ -70,7 +70,8 @@ public class Game {
         bag.clear(); chest.clear(); plots.clear(); gone.clear();
         hp = maxHp = 100; mp = MAX_MP; energy = 100; gold = 100; day = 1; clock = 0;
         sword = staff = pickLevel = axeLevel = dir = tool = seedSel = quest = slimeKills = 0;
-        bossDead = chestOpened = bigHoe = bigCan = coop = barn = bigBag = fed = false;
+        bossDead = chestOpened = bigHoe = bigCan = coop = bigBag = fed = false;
+        barn = true; // lumbung sudah ada sejak awal
         hearts = chickens = eggs = cows = sheep = milkReady = woolReady = orderDone = 0;
         for (int i = 0; i < buffs.length; i++) buffs[i] = 0;
     }
@@ -128,7 +129,7 @@ public class Game {
             seedSel = num(kv, "seedsel", 0); tool = num(kv, "tool", 0);
             bossDead = num(kv, "boss", 0) == 1; chestOpened = num(kv, "chest", 0) == 1;
             bigHoe = num(kv, "bighoe", 0) == 1; bigCan = num(kv, "bigcan", 0) == 1; coop = num(kv, "coop", 0) == 1;
-            barn = num(kv, "barn", 0) == 1; bigBag = num(kv, "bigbag", 0) == 1; fed = num(kv, "fed", 0) == 1;
+            barn = true; bigBag = num(kv, "bigbag", 0) == 1; fed = num(kv, "fed", 0) == 1;
             chickens = num(kv, "chickens", 0); eggs = num(kv, "eggs", 0); cows = num(kv, "cows", 0); sheep = num(kv, "sheep", 0);
             milkReady = num(kv, "milkr", 0); woolReady = num(kv, "woolr", 0); orderDone = num(kv, "order", 0);
             muted = num(kv, "muted", 0) == 1;
@@ -714,9 +715,18 @@ public class Game {
         }
         if (Data.marketDay(day)) extra = " Pasar Panen: harga jual naik!";
         enter("home", 4 * T, 4 * T);
+        String[] f = Data.festival(day);
+        if (f != null) {
+            extra = " " + f[2] + "! " + f[3];
+            if (!f[4].isEmpty()) add(f[4], Integer.parseInt(f[5]));
+            gold += Integer.parseInt(f[6]);
+        }
         ui.screen = "play";
         sound("jingle_morning");
-        say("Hari " + day + " (" + Data.SEASON_NAMES[Data.season(day)] + "). " + message + extra);
+        String today = Data.WEEKDAY_NAMES[Data.weekday(day)] + ", " + Data.dayOfSeason(day) + " " + Data.SEASON_NAMES[Data.season(day)];
+        say(today + ". " + message);
+        if (f != null) ui.talk(today, f[2] + "!", f[3]);
+        else if (!extra.isEmpty()) say(today + "." + extra);
         save();
     }
 

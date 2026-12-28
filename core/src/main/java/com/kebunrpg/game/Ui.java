@@ -8,7 +8,7 @@ final class Ui {
     static final int T = World.T;
 
     static final class Button {
-        final String label; final Runnable act; float x, y, w, h; String icon, count; boolean on;
+        final String label; final Runnable act; float x, y, w, h; String icon, count; boolean on, hidden;
         Button(String label, Runnable act) { this.label = label; this.act = act; }
     }
 
@@ -19,13 +19,14 @@ final class Ui {
         Cell(String key, String icon, String count, String name, String desc) {
             this.key = key; this.icon = icon; this.count = count; this.name = name; this.desc = desc;
         }
+        boolean today;
         Cell act(String label, Runnable r) { actions.add(new Button(label, r)); return this; }
     }
 
     interface Cells { List<Cell> get(int tab); }
 
     private static final class Grid {
-        String title; String[] tabs; Cells cells; int tab, page; String selected, note;
+        String title; String[] tabs; Cells cells; int tab, page; String selected, note; boolean week;
     }
 
     final Game m;
@@ -36,6 +37,7 @@ final class Ui {
     private final List<Button> fixed = new ArrayList<>();
     final List<Button> buttons = new ArrayList<>();
     private Grid grid;
+    Atlas atlas;
     private Cell chosen;
     private int pages = 1;
     private float camX, camY;
@@ -46,6 +48,7 @@ final class Ui {
     void menu(String t, List<String> lines, Button... b) {
         screen = "menu";
         grid = null;
+        atlas = null;
         title = t; text = lines;
         fixed.clear();
         for (Button x : b) fixed.add(x);
@@ -58,20 +61,28 @@ final class Ui {
         menu(t, l, new Button("OK", this::close));
     }
 
-    void grid(String t, String[] tabs, int tab, String note, Cells cells) {
+    void grid(String t, String[] tabs, int tab, String note, Cells cells) { openGrid(t, tabs, tab, note, cells, false); }
+
+    private void openGrid(String t, String[] tabs, int tab, String note, Cells cells, boolean week) {
         screen = "menu";
+        atlas = null;
         m.toastTime = 0;
         grid = new Grid();
-        grid.title = t; grid.tabs = tabs; grid.tab = tab; grid.note = note; grid.cells = cells;
+        grid.title = t; grid.tabs = tabs; grid.tab = tab; grid.note = note; grid.cells = cells; grid.week = week;
         layout();
+    }
+
+    void calendar(String t, String[] tabs, int tab, String note, Cells cells) {
+        openGrid(t, tabs, tab, note, cells, true);
     }
 
     void note(String s) { if (grid != null) grid.note = s; }
 
-    void close() { screen = "play"; grid = null; fixed.clear(); buttons.clear(); m.actionCooldown = 0.3f; }
+    void close() { screen = "play"; atlas = null; grid = null; fixed.clear(); buttons.clear(); m.actionCooldown = 0.3f; }
 
     void openTitle() {
         screen = "title";
+        atlas = null;
         grid = null;
         m.started = false;
         fixed.clear();
@@ -96,6 +107,8 @@ final class Ui {
             }));
             if (g.backupPath() == null) buttons.add(new Button("Izinkan penyimpanan (/kebun)", g::askStorage));
             stack(m.vh * 0.52f);
+        } else if (atlas != null) {
+            atlas.layout();
         } else if (grid != null) {
             layoutGrid();
         } else {
@@ -133,6 +146,19 @@ final class Ui {
             }
         }
         List<Cell> cells = gr.cells.get(gr.tab);
+        if (gr.week) {
+            chosen = null;
+            for (int i = 0; i < cells.size(); i++) {
+                final Cell c = cells.get(i);
+                if (c == null) continue;
+                if (c.key.equals(gr.selected)) chosen = c;
+                Button b = new Button("", () -> { gr.selected = c.key; gr.note = null; layout(); });
+                b.icon = c.icon; b.count = c.count; b.on = c.today || c.key.equals(gr.selected);
+                put(b, left + 6 + i % 7 * 44, 57 + i / 7 * 13.5f, 42, 12.5f);
+            }
+            pages = 1;
+            return;
+        }
         int per = 30;
         pages = Math.max(1, (cells.size() + per - 1) / per);
         gr.page %= pages;
@@ -178,11 +204,12 @@ final class Ui {
 
     boolean tapHud(float x, float y) {
         if (in(x, y, m.vw / 2 - 18, 15, 36, 22)) { Menus.pause(m); return true; }
-        if (in(x, y, m.vw - 30, 56, 28, 27)) { Menus.bag(m); return true; }
+        if (in(x, y, m.vw - 126, 1, 29, 30)) { Menus.bag(m); return true; }
+        if (in(x, y, m.vw - 96, 1, 95, 70)) { Atlas.open(this); return true; }
         if (in(x, y, m.vw - 30, m.vh - 153, 28, 25)) { Menus.quick(m, Data.FOOD); return true; }
         if (in(x, y, m.vw - 30, m.vh - 127, 28, 25)) { Menus.quick(m, Data.DRINK); return true; }
         if (in(x, y, m.vw - 30, m.vh - 101, 28, 25)) { Menus.quick(m, Data.POTION); return true; }
-        if (y > m.vh - 32 && x >= hotbarX() && x < hotbarX() + 200) {
+        if (y > m.vh - 34 && x >= hotbarX() && x < hotbarX() + 200) {
             int i = Math.min(7, (int) ((x - hotbarX()) / 25));
             boolean again = m.tool == i;
             m.tool = i;
@@ -195,7 +222,7 @@ final class Ui {
     }
 
     // ------------------------------------------------------------ gambar dunia
-    private void sprite(String name, float x, float y, float w, float h) {
+    void sprite(String name, float x, float y, float w, float h) {
         int[] s = g.size(name);
         g.img(name, 0, 0, s[0], s[1], x, y, w, h);
     }
@@ -213,9 +240,16 @@ final class Ui {
         return w.tile[c][r] == t;
     }
 
+    /** Frame berukuran sumber sw x sh yang digambar sebesar dw x dh. */
+    private void part(String name, int sw, int sh, int col, int row, float x, float y, float dw, float dh) {
+        int[] s = g.size(name);
+        int cols = Math.max(1, s[0] / sw), rows = Math.max(1, s[1] / sh);
+        g.img(name, (col % cols) * sw, (row % rows) * sh, Math.min(sw, s[0]), Math.min(sh, s[1]), x, y, dw, dh);
+    }
+
     private void auto(String name, int c, int r, char t, float x, float y) {
         int i = (same(c, r - 1, t) ? 1 : 0) + (same(c + 1, r, t) ? 2 : 0) + (same(c, r + 1, t) ? 4 : 0) + (same(c - 1, r, t) ? 8 : 0);
-        frame(name, T, T, i % 4, i / 4, x, y);
+        part(name, 32, 32, i % 4, i / 4, x, y, T, T);
     }
 
     private void tile(World w, int c, int r, float x, float y) {
@@ -228,18 +262,18 @@ final class Ui {
             if (t == World.WALL) sprite("wall_wood", x, y, T, T);
             else {
                 sprite(t == World.HAY ? "floor_hay" : "floor_wood", x, y, T, T);
-                if (t == World.FENCE) auto("fence_auto", c, r, t, x, y);
+                if (t == World.FENCE) auto("hd_fence", c, r, t, x, y);
             }
         } else {
-            frame("grass", T, T, v < 8 ? 0 : v - 7, 0, x, y);
-            if (t == World.PATH) auto("path_auto", c, r, t, x, y);
-            else if (t == World.WATER) auto("water_auto", c, r, t, x, y);
-            else if (t == World.FENCE) auto("fence_auto", c, r, t, x, y);
+            part("hd_grass", 32, 32, v < 6 ? 0 : v < 8 ? 3 : v - 7, 0, x, y, T, T);
+            if (t == World.PATH) auto("hd_path", c, r, t, x, y);
+            else if (t == World.WATER) auto("hd_water", c, r, t, x, y);
+            else if (t == World.FENCE) auto("hd_fence", c, r, t, x, y);
             else if (t == World.FIELD) {
                 Game.Plot p = m.plots.get(r * w.cols + c);
-                if (p == null) g.rect(x + 1, y + 1, T - 2, T - 2, 0x6a4a28, 0.22f);
+                if (p == null) sprite("hd_field", x, y, T, T);
                 else {
-                    sprite(p.watered ? "soil_wet" : "soil_dry", x, y, T, T);
+                    sprite(p.watered ? "hd_soil_wet" : "hd_soil_dry", x, y, T, T);
                     if (p.crop >= 0) {
                         int stage = p.growth >= p.need ? 3 : p.growth == 0 ? 0 : 1 + (p.growth * 2 - 1) / Math.max(1, p.need);
                         frame("grow_" + Data.CROPS[p.crop], T, T, stage == 3 ? 3 : Math.min(2, stage), 0, x, y - 1);
@@ -265,10 +299,11 @@ final class Ui {
         List<float[]> order = new ArrayList<>();
         List<Runnable> draw = new ArrayList<>();
         for (World.Thing t : w.things) {
-            if (t.gone) continue;
+            if (t.gone || t.sprite.equals("blank")) continue;
             float x = t.x + ox, y = t.y + oy;
             if (x > vw || y > vh || x + t.w < 0 || y + t.h < 0) continue;
-            float depth = t.sprite.equals("rug") || t.sprite.equals("window") || t.sprite.equals("calendar") ? -1000
+            float depth = t.sprite.equals("rug") || t.sprite.equals("window") || t.sprite.equals("calendar") || t.sprite.equals("cliff") ? -1000
+                    : t.type.equals("tree") ? t.y + t.h - 1
                     : t.solid ? t.by + t.bh : t.type.equals("merchant") ? 999 : t.y + 4;
             order.add(new float[] {depth, draw.size()});
             draw.add(() -> {
@@ -278,9 +313,10 @@ final class Ui {
                 else if (t.type.equals("chicken")) frame(t.sprite, 16, 16, (int) (time * 3 + t.x) % 4, 0, x + (float) Math.sin(time * 0.6f + t.y) * 6, y);
                 else if (t.type.equals("cow")) frame(t.sprite, 32, 24, (int) (time * 1.5f + t.x) % 4, 0, x, y);
                 else if (t.type.equals("sheep")) frame(t.sprite, 24, 20, (int) (time * 1.3f + t.y) % 2, 0, x, y);
-                else if (t.sprite.startsWith("npc_")) frame(t.sprite, 16, 16, (int) (time * 1.5f) % 2, 0, x, y);
-                else if (t.sprite.equals("flowers")) frame(t.sprite, 16, 16, (int) (t.x + t.y) / 16, 0, x, y);
-                else sprite(t.sprite, x, y, t.w, t.h);
+                else if (t.sprite.startsWith("npc_")) part(t.sprite, 16, 16, (int) (time * 1.5f) % 2, 0, x - 3, y - 6, 22, 22);
+                else if (t.sprite.equals("flowers")) part("hd_flowers", 32, 32, (int) (t.x + t.y) / 16, 0, x, y, 16, 16);
+                else sprite(picture(t), x, y, t.w, t.h);
+                if (t.type.equals("home")) smoke(x + t.w - 19, y + 2);
             });
         }
         for (Game.Mob mob : m.mobs) {
@@ -288,7 +324,8 @@ final class Ui {
             draw.add(() -> {
                 float x = mob.x + ox, y = mob.y + oy;
                 sprite("shadow_small", x + 1, y + mob.size - 5, mob.size - 2, mob.size / 3f);
-                if (mob.hurt <= 0 || (int) (mob.hurt * 30) % 2 == 0) frame(mob.type, mob.size, mob.size, (int) mob.anim % 4, 0, x, y);
+                if (mob.hurt <= 0 || (int) (mob.hurt * 30) % 2 == 0)
+                    part(mob.type, mob.size, mob.size, (int) mob.anim % 4, 0, x - mob.size / 8f, y - mob.size / 4f, mob.size * 1.25f, mob.size * 1.25f);
                 if (mob.hp < mob.maxHp) {
                     g.rect(x, y - 3, mob.size, 2, 0x201818, 1);
                     g.rect(x, y - 3, mob.size * Math.max(0, mob.hp / mob.maxHp), 2, 0xe04040, 1);
@@ -324,16 +361,36 @@ final class Ui {
         if (dark > 0) g.rect(0, 0, vw, vh, w.cave ? 0x100818 : 0x101850, dark);
     }
 
+    private static String picture(World.Thing t) {
+        if (t.type.equals("house2")) return "hd_house2";
+        switch (t.sprite) {
+            case "tree_pine": case "tree_oak": case "house": case "well": case "bush": case "barrel": case "crate":
+            case "pebbles": case "cliff": return "hd_" + t.sprite;
+            case "shop_stall": return "hd_stall";
+            case "tall_grass": return "hd_tallgrass";
+            case "rock_deco": return "hd_rock";
+            default: return t.sprite;
+        }
+    }
+
+    private void smoke(float x, float y) {
+        for (int i = 0; i < 3; i++) {
+            float p = (m.time * 0.35f + i / 3f) % 1;
+            float s = 3 + p * 6;
+            g.rect(x - s / 2 + p * 9, y - p * 22, s, s * 0.8f, 0xf0f0f0, 0.55f * (1 - p));
+        }
+    }
+
     private void drawPlayer(float ox, float oy) {
         float x = m.px + ox, y = m.py + oy;
         if (m.hurtCooldown > 0.6f && (int) (m.time * 20) % 2 == 0) return;
-        sprite("shadow_small", x + 1, y + 12, 14, 5);
+        sprite("shadow_small", x - 1, y + 12, 18, 6);
         String sheet = m.actionTime > 0 && m.actionKind >= 0 ? Game.ACTION_SHEETS[m.actionKind] : null;
         if (sheet != null) {
             int f = Math.max(0, Math.min(2, (int) ((1 - m.actionTime / m.actionTotal) * 3)));
-            frame(sheet, 32, 32, f, m.dir, x - 8, y - 12);
+            part(sheet, 32, 32, f, m.dir, x - 14, y - 22, 44, 44);
         } else {
-            frame("player_walk", 16, 16, m.moving ? (int) m.walkAnim % 4 : 0, m.dir, x, y);
+            part("player_walk", 16, 16, m.moving ? (int) m.walkAnim % 4 : 0, m.dir, x - 3, y - 6, 22, 22);
         }
     }
 
@@ -344,12 +401,36 @@ final class Ui {
         else drawMenu();
     }
 
-    private void bar(float y, String label, float value, float max, int color) {
-        g.rect(3, y, 90, 9, 0x201818, 0.85f);
-        g.text(label, 5, y + 1, 0.45f, 0xffffff);
-        g.rect(22, y + 1, 70, 7, 0x000000, 0.6f);
-        g.rect(22, y + 1, 70 * Math.max(0, Math.min(1, value / max)), 7, color, 1);
-        g.text((int) value + "/" + (int) max, 42, y + 1, 0.42f, 0xffffff);
+    /** Panel bergaya kayu krem. */
+    private void panel(float x, float y, float w, float h) {
+        g.rect(x + 1, y, w - 2, h, 0x4a3828, 1);
+        g.rect(x, y + 1, w, h - 2, 0x4a3828, 1);
+        g.rect(x + 1, y + 1, w - 2, h - 2, 0xd8bc90, 1);
+        g.rect(x + 2, y + 2, w - 4, h - 4, 0xc2a277, 1);
+        g.rect(x + 2, y + h - 3, w - 4, 1, 0x9a7c58, 1);
+    }
+
+    /** Batang bersegmen: label, isi, angka. */
+    private void bar(float y, String label, float value, float max, int color, int light) {
+        g.rect(16, y, 82, 9, 0x38302c, 1);
+        g.rect(17, y + 1, 80, 7, 0x1c1614, 1);
+        float fill = 80 * Math.max(0, Math.min(1, value / max));
+        g.rect(17, y + 1, fill, 7, color, 1);
+        g.rect(17, y + 2, fill, 2, light, 1);
+        for (int i = 1; i < 10; i++) g.rect(17 + i * 8, y + 1, 1, 7, 0x1c1614, 0.45f);
+        g.text((int) value + "/" + (int) max, 44, y + 1, 0.42f, 0xffffff);
+        g.text(label, 100, y + 1, 0.45f, 0xffffff);
+    }
+
+    private void arrow(float x, float y, int dir) {
+        panel(x, y, 30, 30);
+        for (int i = 0; i < 6; i++) {
+            float len = 2 + i * 2.2f;
+            if (dir == 0) g.rect(x + 15 - len / 2, y + 9 + i * 2, len, 2, 0x5a4430, 1);
+            if (dir == 1) g.rect(x + 15 - len / 2, y + 19 - i * 2, len, 2, 0x5a4430, 1);
+            if (dir == 2) g.rect(x + 9 + i * 2, y + 15 - len / 2, 2, len, 0x5a4430, 1);
+            if (dir == 3) g.rect(x + 19 - i * 2, y + 15 - len / 2, 2, len, 0x5a4430, 1);
+        }
     }
 
     private void centered(String s, float cx, float y, float scale, int color) {
@@ -371,14 +452,19 @@ final class Ui {
 
     private void drawHud() {
         float vw = m.vw, vh = m.vh;
-        bar(3, "HP", m.hp, m.maxHp, 0xe03a36);
-        bar(13, "MP", m.mp, Game.MAX_MP, 0x5060e8);
-        bar(23, "EN", m.energy, 100, 0xe0a020);
-        sprite("coin", 4, 34, 10, 10); g.text("" + m.gold, 17, 35, 0.55f, 0xffe070);
+        sprite("heart", 2, 1, 12, 12);
+        bar(3, "HP", m.hp, m.maxHp, 0xd8302c, 0xf0645a);
+        bar(14, "MP", m.mp, Game.MAX_MP, 0x4050d8, 0x7080f0);
+        bar(25, "EN", m.energy, 100, 0x3c9a48, 0x66c470);
+        sprite("coin", 2, 36, 12, 12);
+        g.rect(16, 37, 44, 10, 0x38302c, 1);
+        g.rect(17, 38, 42, 8, 0xc88c20, 1);
+        g.rect(17, 39, 42, 2, 0xf0c040, 1);
+        g.text("" + m.gold, 20, 39, 0.5f, 0xffffff);
         String h = m.hint();
-        g.rect(3, 47, g.textWidth(h, 0.48f) + 6, 11, 0x201818, 0.6f);
-        g.text(h, 6, 49, 0.48f, 0xffd860);
-        float by = 60;
+        g.rect(3, 50, g.textWidth(h, 0.45f) + 6, 11, 0x201818, 0.6f);
+        g.text(h, 6, 52, 0.45f, 0xffd860);
+        float by = 63;
         for (int i = 0; i < m.buffs.length; i++) {
             if (m.buffs[i] <= 0) continue;
             String s = Data.BUFF_NAMES[i] + " " + (int) m.buffs[i] + "d";
@@ -391,62 +477,42 @@ final class Ui {
         String when = Data.SEASON_NAMES[Data.season(m.day)] + " " + Data.dayOfSeason(m.day) + "  " + pad(minutes / 60) + ":" + pad(minutes % 60);
         g.rect(vw / 2 - g.textWidth(when, 0.5f) / 2 - 4, 2, g.textWidth(when, 0.5f) + 8, 11, 0x201818, 0.6f);
         centered(when, vw / 2, 4, 0.5f, 0xffffff);
-        sprite("btn_pause", vw / 2 - 10, 16, 20, 20);
+        panel(vw / 2 - 12, 15, 24, 21);
+        g.rect(vw / 2 - 5, 20, 3, 11, 0x5a4430, 1);
+        g.rect(vw / 2 + 2, 20, 3, 11, 0x5a4430, 1);
 
-        drawMinimap(vw - 76, 3, 73, 51);
-        sprite("btn_bag", vw - 27, 57, 24, 24);
+        Atlas.minimap(this, vw - 95, 3, 92, 66);
+        panel(vw - 124, 3, 26, 26);
+        sprite("btn_bag", vw - 123, 4, 24, 24);
 
         String[] quick = {"bread", "water", "potion_hp"};
         for (int i = 0; i < 3; i++) {
-            sprite("slot", vw - 28, vh - 152 + i * 26, 24, 24);
+            panel(vw - 28, vh - 152 + i * 26, 25, 25);
             sprite(quick[i], vw - 24, vh - 148 + i * 26, 16, 16);
         }
 
-        sprite("btn_up", 40, vh - 100, 24, 24);
-        sprite("btn_down", 40, vh - 28, 24, 24);
-        sprite("btn_left", 4, vh - 64, 24, 24);
-        sprite("btn_right", 76, vh - 64, 24, 24);
+        arrow(37, vh - 98, 0);
+        arrow(37, vh - 36, 1);
+        arrow(6, vh - 67, 2);
+        arrow(68, vh - 67, 3);
         // tombol aksi menampilkan alat yang sedang dipegang
-        sprite("btn_round", vw - 62, vh - 62, 52, 52);
-        sprite(toolIcon(m.tool), vw - 52, vh - 52, 32, 32);
+        panel(vw - 68, vh - 52, 64, 46);
+        sprite(toolIcon(m.tool), vw - 52, vh - 45, 32, 32);
 
+        panel(hotbarX() - 5, vh - 33, 209, 31);
         for (int i = 0; i < 8; i++) {
             float x = hotbarX() + i * 25;
-            sprite(i == m.tool ? "slot_selected" : "slot", x, vh - 28, 24, 24);
-            sprite(toolIcon(i), x + 4, vh - 24, 16, 16);
-            if (i == Game.SEED) g.text("" + m.count("seed_" + Data.CROPS[m.seedSel]), x + 14, vh - 13, 0.45f, 0xffffff);
+            if (i == m.tool) g.rect(x - 1, vh - 30, 26, 26, 0xf0a828, 1);
+            g.rect(x + 1, vh - 28, 22, 22, 0x8c7052, 1);
+            g.rect(x + 2, vh - 27, 20, 20, i == m.tool ? 0xe8d0a0 : 0xb0926c, 1);
+            sprite(toolIcon(i), x + 4, vh - 25, 16, 16);
+            if (i == Game.SEED) g.text("" + m.count("seed_" + Data.CROPS[m.seedSel]), x + 15, vh - 14, 0.45f, 0xffffff);
         }
         if (m.toastTime > 0) {
             float w = g.textWidth(m.toast, 0.52f);
-            g.rect(vw / 2 - w / 2 - 5, vh - 45, w + 10, 13, 0x201818, 0.75f);
-            g.text(m.toast, vw / 2 - w / 2, vh - 43, 0.52f, 0xffffff);
+            g.rect(vw / 2 - w / 2 - 5, vh - 49, w + 10, 13, 0x201818, 0.75f);
+            g.text(m.toast, vw / 2 - w / 2, vh - 47, 0.52f, 0xffffff);
         }
-    }
-
-    private void drawMinimap(float x, float y, float w, float h) {
-        World world = m.world;
-        g.rect(x - 1, y - 1, w + 2, h + 2, 0xe8d0a0, 1);
-        g.rect(x, y, w, h, 0x101010, 1);
-        float s = Math.min(w / world.cols, h / world.rows);
-        float ox = x + (w - world.cols * s) / 2, oy = y + (h - world.rows * s) / 2;
-        int base = world.cave ? 0x5a4a60 : world.indoor ? 0x9a7048 : 0x4e8a40;
-        g.rect(ox, oy, world.cols * s, world.rows * s, base, 1);
-        for (int c = 0; c < world.cols; c++)
-            for (int r = 0; r < world.rows; r++) {
-                char t = world.tile[c][r];
-                int color = t == World.PATH ? 0xc8a868 : t == World.WATER ? 0x3870d0 : t == World.FIELD ? 0x7a5028
-                        : t == World.WALL ? 0x201820 : t == World.FENCE ? 0x604020 : -1;
-                if (color >= 0) g.rect(ox + c * s, oy + r * s, s, s, color, 1);
-            }
-        for (World.Thing t : world.things) {
-            if (t.gone || t.type.equals("deco") || t.type.equals("torch")) continue;
-            int color = t.type.contains("tree") ? 0x204820 : Game.isRock(t) ? 0xc0c0c0
-                    : t.type.equals("farmer") || t.type.equals("girl") || t.type.equals("merchant") || t.type.equals("smith") ? 0xffffff : 0xd07030;
-            g.rect(ox + t.bx / T * s, oy + t.by / T * s, Math.max(1.5f, t.bw / T * s), Math.max(1.5f, t.bh / T * s), color, 1);
-        }
-        for (World.Exit e : world.exits) g.rect(ox + e.x * s, oy + e.y * s, Math.max(2, e.w * s), Math.max(2, e.h * s), 0xffe040, 1);
-        for (Game.Mob mob : m.mobs) g.rect(ox + mob.x / T * s, oy + mob.y / T * s, 2, 2, 0xff3030, 1);
-        if ((int) (m.time * 3) % 3 != 0) g.rect(ox + (m.px + 8) / T * s - 1.5f, oy + (m.py + 12) / T * s - 1.5f, 3, 3, 0xffffff, 1);
     }
 
     private static String pad(int n) { return (n < 10 ? "0" : "") + n; }
@@ -461,9 +527,13 @@ final class Ui {
         g.rect(0, 0, vw, vh, 0x000000, 0.55f);
         if (screen.equals("title")) {
             sprite("title_logo", vw / 2 - 96, vh * 0.12f, 192, 64);
+        } else if (atlas != null) {
+            atlas.draw();
         } else if (grid != null) {
             g.rect(vw / 2 - 168, 5, 336, vh - 9, 0x3a2a20, 0.97f);
             centered(grid.title, vw / 2, 11, 0.72f, 0xffd860);
+            if (grid.week)
+                for (int i = 0; i < 7; i++) centered(Data.WEEKDAYS[i], vw / 2 - 160 + 27 + i * 44, 47, 0.45f, i == 6 ? 0xff8070 : 0xffe0a0);
             if (chosen != null) {
                 fitted(chosen.name, vw / 2, 140, 0.62f, 320, 0xffd860);
                 fitted(chosen.desc, vw / 2, 153, 0.5f, 320, 0xffffff);
@@ -480,10 +550,13 @@ final class Ui {
             }
         }
         for (Button b : buttons) {
+            if (b.hidden) continue; // area ketuk di peta
             g.rect(b.x, b.y, b.w, b.h, b.on ? 0xffe060 : 0xe8d0a0, 1);
             g.rect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, b.on ? 0xb07840 : 0x8a5a34, 1);
-            if (b.icon != null) sprite(b.icon, b.x + (b.w - 16) / 2, b.y + (b.h - 16) / 2 - 1, 16, 16);
-            if (b.count != null) g.text(b.count, b.x + b.w - g.textWidth(b.count, 0.45f) - 2, b.y + b.h - 9, 0.45f, 0xffffff);
+            if (b.icon != null && b.h < 20) sprite(b.icon, b.x + b.w - 12, b.y + 1.5f, 10, 10);
+            else if (b.icon != null) sprite(b.icon, b.x + (b.w - 16) / 2, b.y + (b.h - 16) / 2 - 1, 16, 16);
+            if (b.count != null && b.h < 20) g.text(b.count, b.x + 4, b.y + 3, 0.48f, 0xffffff);
+            else if (b.count != null) g.text(b.count, b.x + b.w - g.textWidth(b.count, 0.45f) - 2, b.y + b.h - 9, 0.45f, 0xffffff);
             if (!b.label.isEmpty()) fitted(b.label, b.x + b.w / 2, b.y + b.h / 2 - 4, 0.55f, b.w - 6, 0xffffff);
         }
     }

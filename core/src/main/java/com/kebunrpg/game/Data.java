@@ -16,12 +16,36 @@ final class Data {
     static final int[] SEASONS = {1|4, 4|8, 1|4, 1, 2, 2|4, 2, 4, 8|1, 1|8, 2, 2|4, 2, 1|2};
 
     static final String[] SEASON_NAMES = {"Semi","Panas","Gugur","Dingin"};
-    static final int SEASON_DAYS = 14;
+    static final int SEASON_DAYS = 30;
+    static final String[] WEEKDAYS = {"Sen","Sel","Rab","Kam","Jum","Sab","Min"};
+    static final String[] WEEKDAY_NAMES = {"Senin","Selasa","Rabu","Kamis","Jumat","Sabtu","Minggu"};
     static int season(int day) { return (day - 1) / SEASON_DAYS % 4; }
     static int dayOfSeason(int day) { return (day - 1) % SEASON_DAYS + 1; }
-    static boolean rainy(int day) { int d = dayOfSeason(day); return season(day) != 3 && (d == 4 || d == 11); }
-    static boolean marketDay(int day) { return dayOfSeason(day) == 7; }
-    static boolean blessDay(int day) { return dayOfSeason(day) == 14; }
+    static int weekday(int day) { return (day - 1) % 7; }
+    static int year(int day) { return (day - 1) / (SEASON_DAYS * 4) + 1; }
+
+    /** Festival: {musim, tanggal, nama, hadiah/efek, barang, jumlah, koin}. */
+    static final String[][] FESTIVALS = {
+            {"0","1","Tahun Baru","Warga memberi 200 koin.","","0","200"},
+            {"0","23","Festival Bunga","Hadiah 3 benih stroberi.","seed_strawberry","3","0"},
+            {"1","12","Pesta Laut","Hadiah 2 lele.","fish_lele","2","0"},
+            {"1","24","Malam Kembang Api","Hadiah 1 Ramuan Untung.","potion_luck","1","0"},
+            {"2","10","Festival Panen","Harga jual naik 50%.","","0","0"},
+            {"2","13","Malam Purnama","Hadiah 2 Ramuan Mana.","potion_regen","2","0"},
+            {"3","24","Malam Bintang","Hadiah 2 Sup Sayur.","soup","2","0"},
+            {"3","30","Malam Akhir Tahun","Warga memberi 500 koin.","","0","500"},
+    };
+    static String[] festival(int day) {
+        for (String[] f : FESTIVALS)
+            if (Integer.parseInt(f[0]) == season(day) && Integer.parseInt(f[1]) == dayOfSeason(day)) return f;
+        return null;
+    }
+    static boolean rainy(int day) { int d = dayOfSeason(day); return season(day) != 3 && (d == 4 || d == 11 || d == 18 || d == 26); }
+    static boolean marketDay(int day) {
+        int d = dayOfSeason(day);
+        return d == 7 || d == 21 || (season(day) == 2 && d == 10);
+    }
+    static boolean blessDay(int day) { return dayOfSeason(day) == 15; }
 
     static final int SEED = 0, CROP = 1, FOOD = 2, DRINK = 3, POTION = 4, MATERIAL = 5;
     static final String[] CATEGORY = {"Benih","Hasil panen","Makanan","Minuman","Ramuan","Bahan"};

@@ -33,7 +33,7 @@ final class Menus {
                 "Ketuk tombol Benih dua kali untuk memilih jenis benih.",
                 "Tambang di Gua (Beliung). Tebang pohon di Hutan (Kapak).",
                 "Tongkat Sihir memakai MP. Joran: hadap air.",
-                "Rumah: kasur, buku simpan, kalender, peti, dapur."),
+                "Ketuk minimap untuk peta dunia. Kalender ada di rumah & lumbung."),
                 new Ui.Button("Kembali", () -> pause(m)));
     }
 
@@ -54,18 +54,27 @@ final class Menus {
                     new Ui.Button("Tutup", m.ui::close));
     }
 
-    static void calendar(Game m) {
-        final int season = Data.season(m.day), start = m.day - Data.dayOfSeason(m.day);
-        m.ui.grid("Kalender Musim " + Data.SEASON_NAMES[season] + "  (tahun " + ((m.day - 1) / (Data.SEASON_DAYS * 4) + 1) + ")",
-                new String[] {""}, 0, "Hari ini tanggal " + Data.dayOfSeason(m.day) + ". Ketuk tanggal untuk info.", tab -> {
+    static void calendar(Game m) { calendar(m, Data.season(m.day)); }
+
+    private static void calendar(Game m, int shown) {
+        final int yearStart = (Data.year(m.day) - 1) * Data.SEASON_DAYS * 4;
+        m.ui.calendar("Kalender - Tahun " + Data.year(m.day), Data.SEASON_NAMES, shown,
+                "Hari ini: " + Data.WEEKDAY_NAMES[Data.weekday(m.day)] + ", " + Data.dayOfSeason(m.day) + " " + Data.SEASON_NAMES[Data.season(m.day)] + ". Ketuk tanggal.",
+                tab -> {
             List<Ui.Cell> cells = new ArrayList<>();
+            int first = yearStart + tab * Data.SEASON_DAYS + 1;
+            for (int i = 0; i < Data.weekday(first); i++) cells.add(null); // geser ke hari yang benar
             for (int d = 1; d <= Data.SEASON_DAYS; d++) {
-                int day = start + d;
-                String event = Data.marketDay(day) ? "Pasar Panen: harga jual +50%" : Data.blessDay(day) ? "Hari Berkah: kebun tersiram sendiri"
+                int day = first + d - 1;
+                String[] f = Data.festival(day);
+                String event = f != null ? f[2] + ": " + f[3] : Data.marketDay(day) ? "Pasar Panen: harga jual +50%"
+                        : Data.blessDay(day) ? "Hari Berkah: kebun tersiram sendiri"
                         : Data.rainy(day) ? "Hujan: kebun tersiram sendiri" : "Hari biasa";
-                String icon = Data.marketDay(day) ? "coin" : Data.blessDay(day) ? "heart" : Data.rainy(day) ? "water" : null;
-                cells.add(new Ui.Cell("d" + d, icon, d == Data.dayOfSeason(m.day) ? "[" + d + "]" : "" + d,
-                        "Tanggal " + d + " " + Data.SEASON_NAMES[season], event));
+                String icon = f != null ? "heart" : Data.marketDay(day) ? "coin" : Data.blessDay(day) || Data.rainy(day) ? "water" : null;
+                Ui.Cell c = new Ui.Cell("d" + d, icon, "" + d,
+                        Data.WEEKDAY_NAMES[Data.weekday(day)] + ", " + d + " " + Data.SEASON_NAMES[tab], event);
+                c.today = day == m.day;
+                cells.add(c);
             }
             return cells;
         });
@@ -285,7 +294,6 @@ final class Menus {
             List<Ui.Cell> c = new ArrayList<>();
             if (tab == 0) {
                 if (!m.coop) craft(m, c, "coop", "egg", "Kandang Ayam", "Di kebun.", 200, () -> m.coop = true, "wood:20", "stone:10");
-                if (!m.barn) craft(m, c, "barn", "milk", "Lumbung", "Untuk sapi dan domba.", 500, () -> m.barn = true, "wood:40", "stone:20");
             } else if (tab == 1) {
                 if (m.sword == 0) craft(m, c, "sw1", "tool_sword_iron", "Pedang Besi", "Serangan naik.", 250, () -> m.sword = 1, "ore_iron:5", "wood:5");
                 if (m.sword == 1) craft(m, c, "sw2", "tool_sword_gold", "Pedang Emas", "Serangan naik.", 700, () -> m.sword = 2, "ore_gold:5", "ore_crystal:2");
